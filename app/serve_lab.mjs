@@ -3,8 +3,8 @@
  * WFC-FDM Lab — Zero-Dependency Static & Local Chain Persistence Node.js Server (serve_lab.mjs)
  *
  * Usage:
- *   node TOPOGEN_FDM_Foundry/serve_lab.mjs [port]
- *   -> http://127.0.0.1:8000/index.html
+ *   node app/serve_lab.mjs [port]
+ *   -> http://127.0.0.1:8000/pj.html
  *
  * Local API routes (all paths strictly confined inside REPO_ROOT):
  *   POST /api/assets/stage
@@ -139,7 +139,7 @@ function toRepoRelative(absPath) {
 }
 
 function resolveConfinedRepoPath(repoRelInput) {
-    const norm = normalizeRepoRelativePath(repoRelInput);
+    const norm = normalizeRepoRelativePath(repoRelInput).replace(/^TOPOGEN_FDM_Foundry(?=\/)/i, 'app');
     const absPath = path.resolve(REPO_ROOT, norm);
     if (!isInsideDir(REPO_ROOT, absPath)) {
         const err = new Error(`Path escapes repository root: "${repoRelInput}"`);
@@ -179,7 +179,7 @@ async function handleStageAsset(req, res) {
 
     const sha256Short = crypto.createHash('sha256').update(buf).digest('hex').slice(0, 12);
     const ext = path.extname(safeName).toLowerCase();
-    const repoRelativePath = `TOPOGEN_FDM_Foundry/assets/inputs/${safeName}`;
+    const repoRelativePath = `app/assets/inputs/${safeName}`;
 
     sendJson(res, 200, {
         ok: true,
@@ -448,7 +448,7 @@ const server = http.createServer(async (req, res) => {
 
         // Default static file serving inside ROOT_DIR
         const relPath = reqPath === '/'
-            ? 'index.html'
+            ? 'pj.html'
             : decodeURIComponent(reqPath.replace(/^\/+/, ''));
         const fullPath = path.resolve(ROOT_DIR, relPath);
 
@@ -511,7 +511,7 @@ function listenWithFallback(port, attemptsLeft = 20) {
     };
     const onListening = () => {
         server.removeListener('error', onError);
-        const url = `http://127.0.0.1:${port}/index.html`;
+        const url = `http://127.0.0.1:${port}/pj.html`;
         console.log(`Seamform is ready at ${url}`);
         if (AUTO_OPEN) openBrowserUrl(url);
     };

@@ -1,5 +1,5 @@
 /**
- * TOPOGEN_FDM_Foundry — Procedural Chain Schema & Pure-JS Utilities
+ * app — Procedural Chain Schema & Pure-JS Utilities
  * Schema: 'topogen-procedural-chain/v1'
  *
  * Pure ES module: ZERO DOM, ZERO Three.js, ZERO Node built-ins, ZERO verifier/ imports.

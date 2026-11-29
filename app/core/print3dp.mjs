@@ -1,5 +1,5 @@
 /**
- * TOPOGEN_FDM_Foundry — Pure-JS 3D-Printing Engine for Bambu Lab P1S (core/print3dp.mjs)
+ * app — Pure-JS 3D-Printing Engine for Bambu Lab P1S (core/print3dp.mjs)
  *
  * STRICT AIR-GAP: Zero imports from verifier/. Zero external dependencies.
  * Runs identically in Browser ES modules and Node.js.

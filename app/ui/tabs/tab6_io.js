@@ -414,7 +414,7 @@ export function buildFoundryTopologyJSONPayloadFromUI(stamp = Date.now()) {
             nSides: tubeState.nSides
         }, {
             name: baseName,
-            source: 'TOPOGEN_FDM_Foundry/index.html',
+            source: 'app/pj.html',
             gridResolution: [GRID_X, GRID_Y, GRID_Z],
             tilePreset: currentTilePreset,
             algorithm: currentAlgorithm,
@@ -737,7 +737,7 @@ export function buildWeldedGraphJSON(graph = null) {
                 metadata: 'Provenance & topology summary including WFC algorithm, gridResolution [nx, ny, nz], voxelSize, weldTolerance, collinearMerged, raw vs welded counts, and boundingBox.'
             },
             importIntoTubularMeshApp: {
-                rhino3dm: 'Load the companion .3dm file in index.html ("Load Rhino File (.3dm)") and click "Import & Solidify". All LineCurves on layer "Graph_Centerlines" are converted to graph edges and solidified.',
+                rhino3dm: 'Load the companion .3dm file in pj.html ("Load Rhino File (.3dm)") and click "Import & Solidify". All LineCurves on layer "Graph_Centerlines" are converted to graph edges and solidified.',
                 jsonApi: 'window.__app.setGraphFromVerticesAndEdges(data.vertices, data.edges, data.name); window.__app.rebuild();'
             }
         },
@@ -745,7 +745,7 @@ export function buildWeldedGraphJSON(graph = null) {
         units: 'meters',
         coordinateSystem: 'Z-up',
         metadata: {
-            source: 'index.html',
+            source: 'pj.html',
             exportedAt: new Date().toISOString(),
             algorithm: currentAlgorithm,
             gridResolution: [GRID_X, GRID_Y, GRID_Z],

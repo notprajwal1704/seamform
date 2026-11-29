@@ -1335,7 +1335,7 @@ export function initTab1Tiles() {
                     if (fileTiles.length > 0) {
                         const staged = actions.stageChainAsset ? await actions.stageChainAsset(file) : null;
                         const sourceAsset = {
-                            repoRelativePath: staged?.repoRelativePath || `TOPOGEN_FDM_Foundry/assets/inputs/${file.name}`,
+                            repoRelativePath: staged?.repoRelativePath || `app/assets/inputs/${file.name}`,
                             fileName: file.name,
                             originalName: file.name,
                             customOnly: disableBuiltins,
@@ -1478,7 +1478,7 @@ export function initTab1Tiles() {
                     if (fileTiles.length > 0) {
                         const staged = actions.stageChainAsset ? await actions.stageChainAsset(file) : null;
                         const sourceAsset = {
-                            repoRelativePath: staged?.repoRelativePath || `TOPOGEN_FDM_Foundry/assets/inputs/${file.name}`,
+                            repoRelativePath: staged?.repoRelativePath || `app/assets/inputs/${file.name}`,
                             fileName: file.name,
                             originalName: file.name,
                             customOnly: disableBuiltins,

@@ -17,7 +17,7 @@ if not defined NODE_EXE (
 )
 
 echo Keep this window open while using Seamform.
-"%NODE_EXE%" "%~dp0TOPOGEN_FDM_Foundry\serve_lab.mjs" 8000 --open
+"%NODE_EXE%" "%~dp0app\serve_lab.mjs" 8000 --open
 if errorlevel 1 (
     echo.
     echo [ERROR] Server exited unexpectedly.

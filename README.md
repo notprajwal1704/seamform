@@ -13,15 +13,15 @@ cd seamform
 
 ## Run locally
 
-Install [Node.js](https://nodejs.org/) 18 or later. On Windows, open `Launch_TOPOGEN_Lab.bat` from the extracted folder or clone. Keep the launcher window open. It opens the browser after the server is ready. If the browser does not open automatically, use the local URL printed in the launcher.
+Install [Node.js](https://nodejs.org/) 18 or later. On Windows, open `Launch_Seamform.bat` from the extracted folder or clone. Keep the launcher window open. It opens the browser after the server is ready. If the browser does not open automatically, use the local URL printed in the launcher.
 
 On macOS or Linux, run:
 
 ```sh
-node TOPOGEN_FDM_Foundry/serve_lab.mjs 8000 --open
+node app/serve_lab.mjs 8000 --open
 ```
 
-The app runs through a local web server. Use the printed `http://127.0.0.1:…/index.html` address. The browser needs internet access to load the rendering libraries.
+The app runs through a local web server. Use the printed `http://127.0.0.1:…/pj.html` address. The browser needs internet access to load the rendering libraries.
 
 ## Share or update the source
 

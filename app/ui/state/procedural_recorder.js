@@ -3,7 +3,7 @@
  * (ui/state/procedural_recorder.js)
  *
  * Records lightweight procedural chains conforming to `topogen-procedural-chain/v1`,
- * stages local disk assets into `TOPOGEN_FDM_Foundry/assets/inputs/` via `serve_lab.mjs`,
+ * stages local disk assets into `app/assets/inputs/` via `serve_lab.mjs`,
  * replays chains deterministically across the live Workbench, and captures high-fidelity
  * PNG stage documentation via `viewport.captureHighResPNG(...)`.
  */
@@ -417,7 +417,7 @@ export async function stageAssetToRepo(fileOrInfo) {
         }
     }
 
-    const fallbackPath = normalizeRepoRelativePath(`TOPOGEN_FDM_Foundry/assets/inputs/${sanitizeLocalFileName(fileName)}`);
+    const fallbackPath = normalizeRepoRelativePath(`app/assets/inputs/${sanitizeLocalFileName(fileName)}`);
     if (!payload) {
         return { ok: false, staged: false, originalName: fileName, repoRelativePath: fallbackPath, ext };
     }
@@ -516,7 +516,7 @@ export async function fetchRepoFile(repoRelativePath, { binary = false } = {}) {
     const norm = normalizeRepoRelativePath(repoRelativePath);
     const urls = [
         `/api/repo-file?path=${encodeURIComponent(norm)}`,
-        `./${norm.replace(/^TOPOGEN_FDM_Foundry\//i, '')}`,
+        `./${norm.replace(/^(?:app|TOPOGEN_FDM_Foundry)\//i, '')}`,
         `/${norm}`
     ];
 

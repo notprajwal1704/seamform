@@ -1,4 +1,4 @@
 /runtime/
-/TOPOGEN_FDM_Foundry/assets/inputs/
-/TOPOGEN_FDM_Foundry/chains/
-/TOPOGEN_FDM_Foundry/corpus/captures/
+/app/assets/inputs/
+/app/chains/
+/app/corpus/captures/
