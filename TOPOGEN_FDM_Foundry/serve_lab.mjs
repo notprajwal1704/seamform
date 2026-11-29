@@ -503,19 +503,21 @@ function openBrowserUrl(url) {
 function listenWithFallback(port, attemptsLeft = 20) {
     const onError = (err) => {
         if (err && err.code === 'EADDRINUSE' && attemptsLeft > 0) {
-            server.removeListener('error', onError);
+            server.removeListener('listening', onListening);
             listenWithFallback(port + 1, attemptsLeft - 1);
             return;
         }
         throw err;
     };
-    server.once('error', onError);
-    server.listen(port, '127.0.0.1', () => {
+    const onListening = () => {
         server.removeListener('error', onError);
         const url = `http://127.0.0.1:${port}/index.html`;
         console.log(`Seamform is ready at ${url}`);
         if (AUTO_OPEN) openBrowserUrl(url);
-    });
+    };
+    server.once('error', onError);
+    server.once('listening', onListening);
+    server.listen(port, '127.0.0.1');
 }
 
 listenWithFallback(PORT);
