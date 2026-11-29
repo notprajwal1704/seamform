@@ -10,7 +10,7 @@ Install Node.js 18 or later. On Windows, run Launch_TOPOGEN_Lab.bat and keep the
 node TOPOGEN_FDM_Foundry/serve_lab.mjs 8000
 ```
 
-Then open http://127.0.0.1:8000/index_TOPOGEN_PQM_ELASTICA_FDM.html. The browser loads its rendering libraries from CDNs.
+Then open http://127.0.0.1:8000/index.html. The browser loads its rendering libraries from CDNs.
 
 ## Sync changes
 

@@ -4,7 +4,7 @@
  *
  * Usage:
  *   node TOPOGEN_FDM_Foundry/serve_lab.mjs [port]
- *   -> http://127.0.0.1:8000/index_TOPOGEN_PQM_ELASTICA_FDM.html
+ *   -> http://127.0.0.1:8000/index.html
  *
  * Local API routes (all paths strictly confined inside REPO_ROOT):
  *   POST /api/assets/stage
@@ -448,7 +448,7 @@ const server = http.createServer(async (req, res) => {
 
         // Default static file serving inside ROOT_DIR
         const relPath = reqPath === '/'
-            ? 'index_TOPOGEN_PQM_ELASTICA_FDM.html'
+            ? 'index.html'
             : decodeURIComponent(reqPath.replace(/^\/+/, ''));
         const fullPath = path.resolve(ROOT_DIR, relPath);
 
@@ -512,7 +512,7 @@ function listenWithFallback(port, attemptsLeft = 20) {
     server.once('error', onError);
     server.listen(port, '127.0.0.1', () => {
         server.removeListener('error', onError);
-        const url = `http://127.0.0.1:${port}/index_TOPOGEN_PQM_ELASTICA_FDM.html`;
+        const url = `http://127.0.0.1:${port}/index.html`;
         console.log(`WFC-FDM Lab serving at ${url}`);
         if (AUTO_OPEN) openBrowserUrl(url);
     });
