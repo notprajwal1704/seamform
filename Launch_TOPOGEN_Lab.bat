@@ -16,15 +16,8 @@ if not defined NODE_EXE (
     exit /b 1
 )
 
-set "PORT=8000"
-for /f "delims=" %%P in ('powershell -NoProfile -Command "for($p=8000;$p -le 8050;$p++){try{$l=[System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback,$p);$l.Start();$l.Stop();$p;break}catch{}}"') do set "PORT=%%P"
-
-echo Starting Seamform on http://127.0.0.1:%PORT%/index.html
-echo Keep this window open while using the app. Press Ctrl+C or close this window to stop.
-echo.
-
-start "" cmd /c "timeout /t 1 /nobreak >nul & start "" "http://127.0.0.1:%PORT%/index.html""
-"%NODE_EXE%" "%~dp0TOPOGEN_FDM_Foundry\serve_lab.mjs" %PORT%
+echo Keep this window open while using Seamform.
+"%NODE_EXE%" "%~dp0TOPOGEN_FDM_Foundry\serve_lab.mjs" 8000 --open
 if errorlevel 1 (
     echo.
     echo [ERROR] Server exited unexpectedly.

@@ -513,7 +513,7 @@ function listenWithFallback(port, attemptsLeft = 20) {
     server.listen(port, '127.0.0.1', () => {
         server.removeListener('error', onError);
         const url = `http://127.0.0.1:${port}/index.html`;
-        console.log(`WFC-FDM Lab serving at ${url}`);
+        console.log(`Seamform is ready at ${url}`);
         if (AUTO_OPEN) openBrowserUrl(url);
     });
 }
