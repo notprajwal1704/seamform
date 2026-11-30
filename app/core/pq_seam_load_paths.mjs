@@ -1,23 +1,40 @@
 const key = (a, b) => a < b ? a + ':' + b : b + ':' + a;
 
-export function traceSeamLoads(solid, settings, resolveColumn, loadN, contactBand = 0.01, contactScope = 'auto') {
-    const { vertices, quads, barQuadGrids } = solid;
+// Match buildUnrolledPatterns: graph panels use bar grids; host panels use loop steps.
+// Display loop colours may split a bar and must not define fabrication boundaries.
+export function fabricationPanelAssignments(solid, settings = {}) {
     const panel = new Map();
+    const surfaceOnly = solid.isHostMeshTile || !solid.barQuadGrids?.some(grid => grid?.length);
+    if (!surfaceOnly) {
+        solid.barQuadGrids.forEach((grid, id) => {
+            for (const row of grid || []) {
+                for (const face of row || []) if (solid.quads[face]) panel.set(face, id);
+            }
+        });
+    } else {
+        (settings.loops || []).forEach((loop, id) => {
+            for (const step of loop.steps || []) {
+                if (solid.quads[step.qIdx]) panel.set(step.qIdx, id);
+            }
+        });
+    }
+    return { panel, surfaceOnly };
+}
+
+export function classifyPanelSeams(solid, settings, resolveColumn) {
+    const { vertices, quads, barQuadGrids } = solid;
+    const { panel, surfaceOnly } = fabricationPanelAssignments(solid, settings);
     const cut = new Set();
-    if (barQuadGrids?.some(grid => grid?.length)) {
+    if (!surfaceOnly) {
         barQuadGrids.forEach((grid, i) => {
             if (!grid?.[0]?.length) return;
             const col = resolveColumn(vertices, quads, grid, { ...settings, barIndex: i });
             for (const row of grid) {
-                for (const face of row) if (quads[face]) panel.set(face, i);
                 const face = quads[row[col]];
                 if (face) cut.add(key(face[0], face[3]));
             }
         });
     } else {
-        settings.quadToLoopId?.forEach((id, face) => {
-            if (id >= 0 && quads[face]) panel.set(face, id);
-        });
         settings.loops?.forEach((loop, i) => {
             if (!loop.isClosed || !loop.steps.length) return;
             const count = loop.steps.length;
@@ -27,14 +44,32 @@ export function traceSeamLoads(solid, settings, resolveColumn, loadN, contactBan
             if (face) cut.add(key(face[step.enterSide], face[(step.enterSide + 1) % 4]));
         });
     }
-    const surfaceOnly = !barQuadGrids?.some(grid => grid?.length);
     const provisional = surfaceOnly && panel.size === 0;
-    const polygons = surfaceOnly ? quads.concat(solid.triangles || []) : quads;
-    if (surfaceOnly) {
-        polygons.forEach((_, face) => {
-            if (!panel.has(face)) panel.set(face, provisional ? face : null);
-        });
-    }
+    const polygons = quads.concat(solid.triangles || []);
+    polygons.forEach((_, face) => {
+        if (!panel.has(face)) panel.set(face, provisional ? face : null);
+    });
+    // Only shared edges can separate adjoining panels. Open rims are excluded.
+    const edges = new Map();
+    polygons.forEach((ids, face) => ids.forEach((a, i) => {
+        const b = ids[(i + 1) % ids.length];
+        if (a === b) return;
+        const id = key(a, b);
+        if (!edges.has(id)) edges.set(id, { id, a, b, faces: [] });
+        edges.get(id).faces.push(face);
+    }));
+    const seams = [...edges.values()].filter(edge => {
+        if (edge.faces.length !== 2 || edge.faces[0] === edge.faces[1]) return false;
+        const [a, b] = edge.faces.map(face => panel.get(face));
+        return cut.has(edge.id) || (a !== null && b !== null && a !== b);
+    });
+    return { panel, cut, polygons, surfaceOnly, provisional, seams };
+}
+
+export function traceSeamLoads(solid, settings, resolveColumn, loadN, contactBand = 0.01, contactScope = 'auto') {
+    const { vertices } = solid;
+    const { panel, cut, polygons, surfaceOnly, provisional, seams: classifiedSeams } = classifyPanelSeams(solid, settings, resolveColumn);
+    const seamIds = new Set(classifiedSeams.map(edge => edge.id));
     if (panel.size === 0) return { error: 'No mesh faces found. Build the PQ mesh first.' };
 
     const faces = [];
@@ -72,8 +107,7 @@ export function traceSeamLoads(solid, settings, resolveColumn, loadN, contactBan
         if (edge.faces.length !== 2) continue;
         const [u, v] = edge.faces;
         if (u === v) continue;
-        const seam = cut.has(edge.id) ||
-            (faces[u].piece !== null && faces[v].piece !== null && faces[u].piece !== faces[v].piece);
+        const seam = seamIds.has(edge.id);
         if (seam) used.add(edge.id);
         // Scalar conductance is proportional to edge width over travel distance.
         const g = length / Math.max(1e-7, faces[u].center.distanceTo(faces[v].center));

@@ -10,6 +10,7 @@
  */
 
 import * as THREE from 'three';
+import { classifyPanelSeams, fabricationPanelAssignments } from '../../core/pq_seam_load_paths.mjs';
 import { packFabricationSheets } from '../../core/fabrication_sheet_pack.mjs';
 import {
     appState,
@@ -295,6 +296,8 @@ export function walkAndRefreshFaceLoops(solid, { unrollAll = false } = {}) {
     }
     const dir = tubeState.colorMode === 'ring' ? 'ring' : 'longitudinal';
     const res = CORE.walkMeshFaceLoops(solid.vertices, solid.quads, dir, {
+        solidData: solid,
+        rebuildHostPanels: solid.isHostMeshTile === true,
         inheritedQuadColors: faceLoopState.quadInheritedColors ? faceLoopState.quadInheritedColors[dir] : null,
         quadParentLoopIds: faceLoopState.quadParentLoopIds ? faceLoopState.quadParentLoopIds[dir] : null
     });
@@ -1075,6 +1078,7 @@ export function renderTubularMesh(solid, opts = {}) {
         ptr += 9;
     };
 
+    const { panel: fabricationPanels } = fabricationPanelAssignments(solid, faceLoopState);
     const mode = tubeState.colorMode;
     for (let qi = 0; qi < quads.length; qi++) {
         const q = quads[qi];
@@ -1082,8 +1086,8 @@ export function renderTubularMesh(solid, opts = {}) {
             const relErr = localQuadRelPlanarity(vertices, q);
             if (relErr <= 0.005) tmpC.copy(heatEmerald).lerp(heatAmber, Math.min(1, relErr / 0.005));
             else tmpC.copy(heatAmber).lerp(heatCrimson, Math.min(1, (relErr - 0.005) / 0.02));
-        } else if ((mode === 'longitudinal' || mode === 'ring') && faceLoopState.quadToLoopId && faceLoopState.quadToLoopId[qi] >= 0) {
-            const lid = faceLoopState.quadToLoopId[qi];
+        } else if ((mode === 'longitudinal' || mode === 'ring') && fabricationPanels.has(qi)) {
+            const lid = fabricationPanels.get(qi);
             tmpC.setHex(activePal[lid % activePal.length]);
             tmpC.lerp(new THREE.Color(0xffffff), 0.18);
         } else {
@@ -1110,52 +1114,14 @@ export function renderTubularMesh(solid, opts = {}) {
     const wireGeo = buildQuadDominantWireframeGeometry(vertices, quads, triangles);
     viewport.tubeGroup.add(new THREE.LineSegments(wireGeo, sharedMaterials.tubeWire));
 
-    // Highlight active unwrap seam lines on 3D tubular bars (or Host Mesh face loops)
+    // Highlight shared panel seams, excluding open branch rims.
     if (faceLoopState.showSeam3D !== false && appState.activeTabId !== 'tab-seam-loads') {
         const seamPositions = [];
-        if (Array.isArray(solid.barQuadGrids) && typeof CORE.resolveBarSeamColumn === 'function') {
-            for (let bIdx = 0; bIdx < solid.barQuadGrids.length; bIdx++) {
-                const grid = solid.barQuadGrids[bIdx];
-                if (!grid || !grid.length || !grid[0] || !grid[0].length) continue;
-                const seamCol = CORE.resolveBarSeamColumn(vertices, quads, grid, {
-                    barIndex: bIdx,
-                    barSeamCols: faceLoopState.barSeamCols,
-                    seamMode: faceLoopState.seamMode || 'auto',
-                    seamOffset: faceLoopState.seamOffset || 0
-                });
-                for (let r = 0; r < grid.length; r++) {
-                    const q = quads[grid[r][seamCol]];
-                    if (!q) continue;
-                    const va = vertices[q[0]], vb = vertices[q[3]];
-                    if (va && vb) {
-                        seamPositions.push(va.x, va.y, va.z, vb.x, vb.y, vb.z);
-                    }
-                }
-            }
-        } else if (Array.isArray(faceLoopState.loops)) {
-            const loopOffsets = faceLoopState.loopSeamOffsets || {};
-            for (let lIdx = 0; lIdx < faceLoopState.loops.length; lIdx++) {
-                const lp = faceLoopState.loops[lIdx];
-                if (!lp || !Array.isArray(lp.steps) || lp.steps.length === 0) continue;
-                if (lp.isClosed) {
-                    const rawOff = loopOffsets[lIdx] !== undefined ? loopOffsets[lIdx] : (faceLoopState.seamOffset || 0);
-                    const shift = ((Math.trunc(Number(rawOff) || 0) % lp.steps.length) + lp.steps.length) % lp.steps.length;
-                    const st = lp.steps[shift];
-                    const q = quads[st.qIdx];
-                    if (q) {
-                        const va = vertices[q[st.enterSide]], vb = vertices[q[(st.enterSide + 1) % 4]];
-                        if (va && vb) seamPositions.push(va.x, va.y, va.z, vb.x, vb.y, vb.z);
-                    }
-                } else {
-                    for (const st of lp.steps) {
-                        const q = quads[st.qIdx];
-                        if (!q) continue;
-                        const sideIdx = (st.enterSide + 1) % 4;
-                        const va = vertices[q[sideIdx]], vb = vertices[q[(sideIdx + 1) % 4]];
-                        if (va && vb) seamPositions.push(va.x, va.y, va.z, vb.x, vb.y, vb.z);
-                    }
-                }
-            }
+        const { seams, provisional } = classifyPanelSeams(solid, faceLoopState, CORE.resolveBarSeamColumn);
+        // Candidate edges without a panel layout are not confirmed seams.
+        for (const edge of provisional ? [] : seams) {
+            const va = vertices[edge.a], vb = vertices[edge.b];
+            seamPositions.push(va.x, va.y, va.z, vb.x, vb.y, vb.z);
         }
         if (seamPositions.length > 0) {
             const sGeo = new THREE.BufferGeometry();

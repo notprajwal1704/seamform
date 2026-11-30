@@ -437,12 +437,13 @@ function walkMeshFaceLoops(vertices, quads, directionMode = 'longitudinal', opti
 
     const modeKey = (directionMode === 'ring') ? 'ring' : 'longitudinal';
     const solidRef = opts.solidData || null;
-    const activeInherited = (inheritedQuadColors && inheritedQuadColors.length === quads.length)
+    const rebuildHostPanels = solidRef?.isHostMeshTile && opts.rebuildHostPanels === true;
+    const activeInherited = rebuildHostPanels ? null : (inheritedQuadColors && inheritedQuadColors.length === quads.length)
         ? inheritedQuadColors
         : (solidRef && solidRef.quadInheritedColors && solidRef.quadInheritedColors[modeKey] && solidRef.quadInheritedColors[modeKey].length === quads.length
             ? solidRef.quadInheritedColors[modeKey]
             : null);
-    const activeParentIds = (opts.quadParentLoopIds && opts.quadParentLoopIds.length === quads.length)
+    const activeParentIds = rebuildHostPanels ? null : (opts.quadParentLoopIds && opts.quadParentLoopIds.length === quads.length)
         ? opts.quadParentLoopIds
         : (solidRef && solidRef.quadParentLoopIds && solidRef.quadParentLoopIds[modeKey] && solidRef.quadParentLoopIds[modeKey].length === quads.length
             ? solidRef.quadParentLoopIds[modeKey]
