@@ -9,6 +9,7 @@
  */
 
 import * as THREE from 'three';
+import { fabricationPanelAssignments } from '../../core/pq_seam_load_paths.mjs';
 import {
     appState,
     actions,
@@ -32,7 +33,7 @@ import {
     renderViewportToCanvas
 } from '../display/viewport_scene.js';
 import { applyOutlinerVisibility, refreshOutliner } from '../display/display_hud.js';
-import { computeUnrolledSheetGridLayout, buildUnrolledPatternsDataForUI } from './tab4_pq_mesh.js';
+import { computeUnrolledSheetGridLayout, buildUnrolledPatternsDataForUI, panelNumbers, middlePanelPoint } from './tab4_pq_mesh.js';
 import {
     getChain,
     getLoadedChain,
@@ -551,6 +552,16 @@ export function buildExportDoc() {
     }
     attrPostFdm.delete();
 
+    const addPanelLabel = (attr, number, point, panelId, view) => {
+        if (!number) return;
+        const dot = new rhino.TextDot(number, [point.x, point.y, point.z]);
+        dot.fontHeight = 16;
+        attr.name = 'Panel_' + number + '_' + view + '_Label';
+        attr.setUserString('PanelNumber', number);
+        attr.setUserString('PanelId', String(panelId));
+        doc.objects().add(dot, attr);
+        dot.delete();
+    };
     const attrPqMesh = mkLayer('04_PQ_Mesh', { r: 16, g: 185, b: 129, a: 255 });
     const solidForExport = (lastSolidData && lastSolidData.vertices && lastSolidData.vertices.length > 0)
         ? lastSolidData : (actions.solidifyActiveGraph ? actions.solidifyActiveGraph({ keepCamera: true }) : null);
@@ -565,6 +576,18 @@ export function buildExportDoc() {
         attrPqMesh.name = `PQ_Tubular_Mesh_${solidForExport.quads.length}Q`;
         doc.objects().add(rMesh, attrPqMesh);
         rMesh.delete();
+    }
+    const numbers = panelNumbers(solidForExport);
+    if (solidForExport) {
+        const attrLabels = mkLayer('04_PQ_Panel_Labels', { r: 20, g: 20, b: 20, a: 255 });
+        const { panel } = fabricationPanelAssignments(solidForExport, appState.faceLoopState);
+        const faces = new Map();
+        for (const [face, id] of panel) {
+            if (!faces.has(id)) faces.set(id, []);
+            faces.get(id).push(solidForExport.quads[face].map(i => solidForExport.vertices[i]));
+        }
+        for (const [id, quads] of faces) addPanelLabel(attrLabels, numbers.get(id), middlePanelPoint(quads), id, 'Model');
+        attrLabels.delete();
     }
     attrPqMesh.delete();
 
@@ -586,6 +609,7 @@ export function buildExportDoc() {
             const { sheetTransforms } = computeUnrolledSheetGridLayout(sheets, startX, tMinY, tMaxY);
             const zPlane = 0.002;
 
+            const attrSheetLabels = mkLayer('05_Unroll_Panel_Labels', { r: 20, g: 20, b: 20, a: 255 });
             for (const bar of unrolledJson.bars) {
                 const qs = bar.quads2D || [];
                 if (qs.length === 0) continue;
@@ -599,11 +623,15 @@ export function buildExportDoc() {
                 }
                 try { rMesh.normals().computeNormals(); } catch (e) {}
                 try { rMesh.compact(); } catch (e) {}
-                attrUnrolls.name = `Unroll_Strip_${bar.edgeIndex}_Sheet_${(bar.sheetIndex || 0) + 1}`;
+                const number = numbers.get(bar.edgeIndex);
+                addPanelLabel(attrSheetLabels, number, middlePanelPoint(qs.map(q => q.map(p => new THREE.Vector3(p[0] + st.dx, p[1] + st.dy, zPlane + 0.002)))), bar.edgeIndex, 'Sheet');
+                attrUnrolls.setUserString('PanelNumber', number || '');
+                attrUnrolls.name = 'Panel_' + number + '_Sheet_' + ((bar.sheetIndex || 0) + 1);
                 doc.objects().add(rMesh, attrUnrolls);
                 rMesh.delete();
             }
 
+            attrSheetLabels.delete();
             // Export laser-cut connection holes on dedicated Rhino layer
             const holeOpts = appState.faceLoopState?.holes;
             if (holeOpts && holeOpts.enabled !== false) {

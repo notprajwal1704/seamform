@@ -10,6 +10,7 @@
  */
 
 import * as THREE from 'three';
+import { panelColor } from '../../core/panel_colors.mjs';
 import { classifyPanelSeams, fabricationPanelAssignments } from '../../core/pq_seam_load_paths.mjs';
 import { packFabricationSheets } from '../../core/fabrication_sheet_pack.mjs';
 import {
@@ -30,9 +31,25 @@ import {
     sharedGeometries,
     clearGroup,
     recomputeModelBox,
-    applyColorConfigToScene
+    applyColorConfigToScene,
+    makeFatLineSegments,
+    makeFatMaterial
 } from '../display/viewport_scene.js';
 import { applyOutlinerVisibility, refreshOutliner } from '../display/display_hud.js';
+
+export function panelNumbers(solid = appState.lastSolidData) {
+    if (!solid) return new Map();
+    const { panel } = fabricationPanelAssignments(solid, appState.faceLoopState);
+    const ids = [...new Set(panel.values())].sort((a, b) => a - b);
+    return new Map(ids.map((id, i) => [id, String(i + 1)]));
+}
+
+// Choose a point on the middle face so a curved panel's label stays on its surface.
+export function middlePanelPoint(quads) {
+    const centers = quads.map(q => q.reduce((sum, p) => sum.add(p), new THREE.Vector3()).multiplyScalar(1 / q.length));
+    const center = centers.reduce((sum, p) => sum.add(p), new THREE.Vector3()).multiplyScalar(1 / Math.max(1, centers.length));
+    return centers.reduce((best, p) => !best || p.distanceToSquared(center) < best.distanceToSquared(center) ? p : best, null) || center;
+}
 
 let unrollStripMats = null;
 function getUnrollStripMats() {
@@ -185,6 +202,7 @@ export function mountTab4PqMesh() {
                         <span>Show</span>
                     </label>
                 </div>
+                <p class="text-[9px] text-gray-400"><span style="color:#0891b2">━</span> Panel joins · <span style="color:#080808;background:#e2e8f0">━</span> Unwrap cuts</p>
                 <div class="flex items-center space-x-2 min-w-0 text-[9px] font-mono">
                     <span class="w-16 text-gray-400 flex-shrink-0">Seam Idx</span>
                     <input type="range" id="rng-unroll-seam-offset" min="0" max="15" step="1" value="0" class="min-w-0 flex-1 h-1.5 bg-gray-700 rounded-lg cursor-pointer accent-amber-400">
@@ -590,6 +608,7 @@ export function renderUnrolledStrips3D() {
                 if (qs.length === 0) continue;
                 const st = sheetTransforms[bar.sheetIndex || 0] || sheetTransforms[0];
                 const pos = [], idx = [], wire = [];
+                const sheetEdges = new Map();
                 let sumX = 0, sumY = 0, ptCnt = 0;
                 for (const q of qs) {
                     const base = pos.length / 3;
@@ -601,7 +620,10 @@ export function renderUnrolledStrips3D() {
                     idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
                     for (let k = 0; k < 4; k++) {
                         const a = q[k], b = q[(k + 1) % 4];
-                        wire.push(a[0] + st.dx, a[1] + st.dy, zPlane + 0.001, b[0] + st.dx, b[1] + st.dy, zPlane + 0.001);
+                        const key = p => p.map(v => Math.round(v * 1e6)).join(',');
+                        const ka = key(a), kb = key(b);
+                        const edgeKey = ka < kb ? ka + '|' + kb : kb + '|' + ka;
+                        if (!sheetEdges.has(edgeKey)) sheetEdges.set(edgeKey, [a, b]);
                     }
                 }
                 const stripCenter = ptCnt > 0 ? new THREE.Vector3(sumX / ptCnt, sumY / ptCnt, zPlane) : new THREE.Vector3(st.dx, st.dy, zPlane);
@@ -610,23 +632,38 @@ export function renderUnrolledStrips3D() {
                 sGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
                 sGeo.setIndex(idx);
                 sGeo.computeVertexNormals();
-                const lp = faceLoopState.loops ? faceLoopState.loops[bar.edgeIndex] : null;
-                let sMat;
-                if (lp && lp.colorHex !== undefined) {
-                    const c = new THREE.Color(lp.colorHex).lerp(new THREE.Color(0xffffff), 0.22);
-                    sMat = new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide });
-                } else {
-                    sMat = mats[bar.edgeIndex % mats.length];
-                }
+                const sMat = new THREE.MeshBasicMaterial({ color: panelColor(bar.edgeIndex), side: THREE.DoubleSide });
+                sMat.userData.disposeOnClear = true;
+                const panelLabel = new THREE.Object3D();
+                panelLabel.position.copy(middlePanelPoint(qs.map(q => q.map(p => new THREE.Vector3(p[0] + st.dx, p[1] + st.dy, zPlane + 0.002)))));
+                panelLabel.userData.tileLabel = panelNumbers().get(bar.edgeIndex) || String(bar.edgeIndex + 1);
+                panelLabel.userData.panelNumber = true;
+                viewport.unroll3DGroup.add(panelLabel);
                 const sMesh = new THREE.Mesh(sGeo, arcticOn ? sharedMaterials.arctic : sMat);
                 sMesh.userData.baseMaterial = sMat;
                 sMesh.userData.unrollLoopId = bar.edgeIndex;
                 sMesh.userData.stripCentroid = stripCenter;
                 viewport.unroll3DGroup.add(sMesh);
 
+                for (const [a, b] of sheetEdges.values()) {
+                    wire.push(a[0] + st.dx, a[1] + st.dy, zPlane,
+                        b[0] + st.dx, b[1] + st.dy, zPlane);
+                }
+                // Offset the filled surface in depth; keep outlines on their true geometry.
+                if (arcticOn) sMesh.material = sMesh.material.clone();
+                sMesh.material.polygonOffset = true;
+                sMesh.material.polygonOffsetFactor = 1;
+                sMesh.material.polygonOffsetUnits = 1;
+                sMesh.material.userData.disposeOnClear = true;
                 const wGeo = new THREE.BufferGeometry();
                 wGeo.setAttribute('position', new THREE.Float32BufferAttribute(wire, 3));
-                viewport.unroll3DGroup.add(new THREE.LineSegments(wGeo, sharedMaterials.tubeWire));
+                const sheetLineMaterial = new THREE.LineBasicMaterial({
+                    color: 0x111827, transparent: false, depthTest: true, depthWrite: false, toneMapped: false
+                });
+                sheetLineMaterial.userData.disposeOnClear = true;
+                const sheetLines = new THREE.LineSegments(wGeo, sheetLineMaterial);
+                sheetLines.renderOrder = 5;
+                viewport.unroll3DGroup.add(sheetLines);
 
                 // Fabrication connection holes on 3D unrolled strips
                 const holeOpts = faceLoopState.holes;
@@ -678,6 +715,10 @@ export function renderUnrolledStrips3D() {
             const bCoords = [];
             for (const st of sheetTransforms) {
                 const { minX: bMinX, maxX: bMaxX, minY: bMinY, maxY: bMaxY } = st;
+                const sheetLabel = new THREE.Object3D();
+                sheetLabel.position.set((bMinX + bMaxX) / 2, bMinY - 0.025, zPlane);
+                sheetLabel.userData.tileLabel = 'Sheet ' + (sheetTransforms.indexOf(st) + 1);
+                viewport.unroll3DGroup.add(sheetLabel);
                 bCoords.push(
                     bMinX, bMinY, zPlane - 0.002,  bMaxX, bMinY, zPlane - 0.002,
                     bMaxX, bMinY, zPlane - 0.002,  bMaxX, bMaxY, zPlane - 0.002,
@@ -1079,6 +1120,20 @@ export function renderTubularMesh(solid, opts = {}) {
     };
 
     const { panel: fabricationPanels } = fabricationPanelAssignments(solid, faceLoopState);
+    // One shared ID and colour for every fabricated panel and its flat pattern.
+    const panelFaces = new Map();
+    const numbers = panelNumbers();
+    for (const [face, id] of fabricationPanels) {
+        if (!panelFaces.has(id)) panelFaces.set(id, []);
+        panelFaces.get(id).push(quads[face].map(vi => vertices[vi]));
+    }
+    for (const [id, faces] of panelFaces) {
+        const label = new THREE.Object3D();
+        label.position.copy(middlePanelPoint(faces));
+        label.userData.tileLabel = numbers.get(id);
+        label.userData.panelNumber = true;
+        viewport.tubeGroup.add(label);
+    }
     const mode = tubeState.colorMode;
     for (let qi = 0; qi < quads.length; qi++) {
         const q = quads[qi];
@@ -1088,8 +1143,8 @@ export function renderTubularMesh(solid, opts = {}) {
             else tmpC.copy(heatAmber).lerp(heatCrimson, Math.min(1, (relErr - 0.005) / 0.02));
         } else if ((mode === 'longitudinal' || mode === 'ring') && fabricationPanels.has(qi)) {
             const lid = fabricationPanels.get(qi);
-            tmpC.setHex(activePal[lid % activePal.length]);
-            tmpC.lerp(new THREE.Color(0xffffff), 0.18);
+            tmpC.setHex(panelColor(lid));
+
         } else {
             tmpC.copy(solidIvory);
         }
@@ -1116,20 +1171,24 @@ export function renderTubularMesh(solid, opts = {}) {
 
     // Highlight shared panel seams, excluding open branch rims.
     if (faceLoopState.showSeam3D !== false && appState.activeTabId !== 'tab-seam-loads') {
-        const seamPositions = [];
-        const { seams, provisional } = classifyPanelSeams(solid, faceLoopState, CORE.resolveBarSeamColumn);
-        // Candidate edges without a panel layout are not confirmed seams.
+        const across = [], along = [];
+        const { seams, provisional, panel } = classifyPanelSeams(solid, faceLoopState, CORE.resolveBarSeamColumn);
         for (const edge of provisional ? [] : seams) {
             const va = vertices[edge.a], vb = vertices[edge.b];
-            seamPositions.push(va.x, va.y, va.z, vb.x, vb.y, vb.z);
+            // A join separates two fabricated panels; an unwrap cut stays in one panel.
+            const isJoin = panel.get(edge.faces[0]) !== panel.get(edge.faces[1]);
+            const positions = isJoin ? across : along;
+            positions.push(va.x, va.y, va.z, vb.x, vb.y, vb.z);
         }
-        if (seamPositions.length > 0) {
-            const sGeo = new THREE.BufferGeometry();
-            sGeo.setAttribute('position', new THREE.Float32BufferAttribute(seamPositions, 3));
-            const sMat = new THREE.LineBasicMaterial({ color: 0xf59e0b, depthTest: false, transparent: true, opacity: 0.95 });
-            const seamLines = new THREE.LineSegments(sGeo, sMat);
-            seamLines.renderOrder = 15;
-            viewport.tubeGroup.add(seamLines);
+        for (const [positions, color] of [[across, 0x0891b2], [along, 0x080808]]) {
+            if (!positions.length) continue;
+            const material = makeFatMaterial(color, 2.5, {
+                depthTest: true, depthWrite: false, toneMapped: false, disposeOnClear: true,
+                polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2
+            });
+            const lines = makeFatLineSegments(positions, material);
+            lines.renderOrder = 15;
+            viewport.tubeGroup.add(lines);
         }
     }
 

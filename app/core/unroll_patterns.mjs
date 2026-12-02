@@ -65,7 +65,6 @@ function computeStripConnectionHoles2D(quads2D, options = {}) {
 
     const edgeCount = new Map();
     const edgeData = new Map();
-    let stripMinW = Infinity;
 
     for (let qi = 0; qi < quads2D.length; qi++) {
         const rawPts = Array.isArray(quads2D[qi]) ? quads2D[qi] : (quads2D[qi]?.pts || []);
@@ -75,8 +74,6 @@ function computeStripConnectionHoles2D(quads2D, options = {}) {
         const cy = 0.25 * (pts[0][1] + pts[1][1] + pts[2][1] + pts[3][1]);
         for (let c = 0; c < 4; c++) {
             const pA = pts[c], pB = pts[(c + 1) % 4];
-            const eLen = Math.hypot(pB[0] - pA[0], pB[1] - pA[1]);
-            if (eLen > 1e-5 && eLen < stripMinW) stripMinW = eLen;
             const kA = ptKey(pA), kB = ptKey(pB);
             const eKey = kA < kB ? `${kA}|${kB}` : `${kB}|${kA}`;
             edgeCount.set(eKey, (edgeCount.get(eKey) || 0) + 1);
@@ -170,58 +167,62 @@ function computeStripConnectionHoles2D(quads2D, options = {}) {
         chains.push(segs);
     }
 
-    // Clamp hole radius & inset so holes always fit cleanly inside narrow strips
-    const safeStripW = Number.isFinite(stripMinW) ? stripMinW : 0.04;
-    const maxSafeRad = Math.max(0.0005, safeStripW * 0.22);
-    const visualRadM = Math.min(radM, maxSafeRad);
+    // Physical dimensions must not depend on the smallest display-mesh edge.
+    const visualRadM = radM;
     const hasCustomOffset = options.offsetMm !== undefined && Number.isFinite(Number(options.offsetMm));
-    const reqOffsetM = hasCustomOffset ? Math.max(0.0005, Number(options.offsetMm) / 1000) : Math.max(visualRadM * 1.45, 0.003);
-    const insetPerp = Math.min(safeStripW * 0.42, Math.max(visualRadM * 1.05, reqOffsetM));
-
+    const reqOffsetM = hasCustomOffset ? Number(options.offsetMm) / 1000 : Math.max(radM * 1.45, 0.003);
+    const clearance = Math.max(0.0005, radM * 0.2);
+    const insetPerp = Math.max(radM + clearance, reqOffsetM);
+    const minStep = Math.max(spacingM, diamM + clearance);
+    const polygons = quads2D.map(q => (Array.isArray(q) ? q : q.pts || []).map(getXY));
+    const inside = (x, y) => polygons.some(poly => {
+        let hit = false;
+        for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+            const a = poly[i], b = poly[j];
+            if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) hit = !hit;
+        }
+        return hit;
+    });
     const holes = [];
+    const addHole = pt => {
+        if (!pt || !inside(pt.x, pt.y)) return;
+        for (const seg of boundarySegs) {
+            const t = Math.max(0, Math.min(seg.len, (pt.x - seg.pA[0]) * seg.tx + (pt.y - seg.pA[1]) * seg.ty));
+            const distance = Math.hypot(pt.x - seg.pA[0] - t * seg.tx, pt.y - seg.pA[1] - t * seg.ty);
+            if (distance + 1e-9 < radM + clearance) return;
+        }
+        if (holes.some(h => Math.hypot(h.x - pt.x, h.y - pt.y) + 1e-9 < minStep)) return;
+        holes.push(pt);
+    };
+    // Resolve corner conflicts in a stable geometric order, independent of tessellation.
+    chains.sort((a, b) => {
+        const length = chain => chain.reduce((sum, seg) => sum + seg.len, 0);
+        const delta = length(b) - length(a);
+        if (Math.abs(delta) > 1e-8) return delta;
+        const min = (chain, axis) => Math.min(...chain.flatMap(seg => [seg.pA[axis], seg.pB[axis]]));
+        return Math.round((min(a, 0) - min(b, 0)) * 1e8) || Math.round((min(a, 1) - min(b, 1)) * 1e8);
+    });
     for (const segs of chains) {
-        let totalLen = 0;
-        for (const s of segs) totalLen += s.len;
-        // Skip short end-cap edges; place connection holes along longitudinal panel edges
-        if (totalLen < Math.max(diamM * 1.5, safeStripW * 1.35)) continue;
-
-        const insetEdge = Math.min(totalLen * 0.18, Math.max(visualRadM * 1.6, 0.005));
-        const usableLen = Math.max(0, totalLen - 2 * insetEdge);
-
-        const sampleAtS = (sTarget) => {
+        const totalLen = segs.reduce((sum, seg) => sum + seg.len, 0);
+        const insetEdge = Math.max(insetPerp, radM + clearance);
+        const usableLen = totalLen - 2 * insetEdge;
+        if (usableLen < -1e-9) continue;
+        const sampleAtS = target => {
             let acc = 0;
-            for (let k = 0; k < segs.length; k++) {
-                const seg = segs[k];
-                if (sTarget <= acc + seg.len || k === segs.length - 1) {
-                    const localS = Math.max(0, Math.min(seg.len, sTarget - acc));
-                    return {
-                        x: seg.pA[0] + seg.tx * localS + seg.nx * insetPerp,
-                        y: seg.pA[1] + seg.ty * localS + seg.ny * insetPerp,
-                        r: visualRadM
-                    };
+            for (const seg of segs) {
+                if (target <= acc + seg.len + 1e-9) {
+                    const t = Math.max(0, Math.min(seg.len, target - acc));
+                    return { x: seg.pA[0] + seg.tx * t + seg.nx * insetPerp,
+                        y: seg.pA[1] + seg.ty * t + seg.ny * insetPerp, r: radM };
                 }
                 acc += seg.len;
             }
             return null;
         };
-
-        if (count === 1) {
-            const pt = sampleAtS(totalLen * 0.5);
-            if (pt) holes.push(pt);
-        } else {
-            const minStep = Math.max(visualRadM * 2.4, 0.003);
-            const effStep = Math.max(spacingM, minStep);
-            const maxBySpacing = Math.max(2, Math.floor(usableLen / effStep) + 1);
-            const maxByMinStep = Math.max(1, Math.floor(usableLen / minStep) + 1);
-            const effectiveCount = Math.min(count, maxBySpacing, maxByMinStep);
-            for (let i = 0; i < effectiveCount; i++) {
-                const s = effectiveCount === 1
-                    ? 0.5 * totalLen
-                    : insetEdge + (i / (effectiveCount - 1)) * usableLen;
-                const pt = sampleAtS(s);
-                if (pt) holes.push(pt);
-            }
-        }
+        // Count is a maximum; never compress pitch to fill a shorter end edge.
+        const effectiveCount = Math.min(count, Math.floor(Math.max(0, usableLen) / minStep + 1e-9) + 1);
+        const start = (totalLen - (effectiveCount - 1) * minStep) / 2;
+        for (let i = 0; i < effectiveCount; i++) addHole(sampleAtS(start + i * minStep));
     }
     return holes;
 }

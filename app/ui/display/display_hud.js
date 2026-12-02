@@ -40,6 +40,7 @@ import {
 
 const TAB_SHORTCUT_ORDER = [
     'tab-tiles',
+    'tab-topo',
     'tab-pq',
     'tab-seam-loads',
     'tab-io'
@@ -312,8 +313,6 @@ function isTilesInspectorShowcaseTab(tabId) {
 }
 
 export function switchTab(targetId) {
-    // Restore older projects into the current PQ Mesh workflow.
-    if (targetId === 'tab-topo') targetId = 'tab-pq';
     if (!targetId || $(targetId)?.hasAttribute('data-workbench-hidden')) return;
     const prevTabId = appState.activeTabId;
     const wasShowcase = isTilesInspectorShowcaseTab(prevTabId);

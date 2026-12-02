@@ -1599,6 +1599,52 @@ export function renderFrame() {
     viewport.renderer.render(viewport.scene, viewport.camera);
 }
 
+function drawTileLabels(ctx, w, h) {
+    if (!$('show-tile-labels')?.checked || appState.activeTabId === 'tab-3dp') return;
+    const anchors = [];
+    if (viewport.tilePreviewGroup?.visible) {
+        viewport.tilePreviewGroup.traverse(obj => {
+            if (obj.userData.tileLabel) anchors.push({ text: obj.userData.tileLabel, panelNumber: obj.userData.panelNumber, point: obj.getWorldPosition(new THREE.Vector3()) });
+        });
+    } else if (!viewport.tubeGroup?.visible && !appState.loadedFileNetworkGraph && (viewport.meshGroup?.visible || viewport.graphGroup?.visible)) {
+        appState.voxels.forEach((v, i) => {
+            if (!v.collapsed || v.tile == null || v.tile === 0 || !actions.voxelCenter) return;
+            const tile = appState.TILES[v.tile];
+            if (!tile) return;
+            const point = actions.voxelCenter(v.x, v.y, v.z).clone();
+            point.z += 0.35 * appState.VOXEL_SIZE;
+            point.applyMatrix4(viewport.mainGroup.matrixWorld);
+            anchors.push({ text: 'V' + (i + 1) + ' · T' + tile.id + ' ' + tile.name + ' (' + [v.x + 1,v.y + 1,v.z + 1].join(',') + ')', point });
+        });
+    }
+    for (const group of [viewport.tubeGroup, viewport.unroll3DGroup]) {
+        if (!group?.visible) continue;
+        group.traverse(obj => {
+            if (obj.userData.tileLabel) anchors.push({ text: obj.userData.tileLabel, panelNumber: obj.userData.panelNumber, point: obj.getWorldPosition(new THREE.Vector3()) });
+        });
+    }
+    ctx.save();
+    ctx.font = 'bold 11px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const occupied = [];
+    for (const { text, point, panelNumber } of anchors) {
+        point.project(viewport.camera);
+        if (Math.abs(point.x) > 1 || Math.abs(point.y) > 1 || Math.abs(point.z) > 1) continue;
+        const x = (point.x + 1) * w / 2, y = (1 - point.y) * h / 2;
+        ctx.font = panelNumber ? 'bold 12px system-ui, sans-serif' : 'bold 11px system-ui, sans-serif';
+        const width = ctx.measureText(text).width + (panelNumber ? 6 : 12);
+        const box = { x: x - width / 2, y: y - 10, w: width, h: 20 };
+        if (!panelNumber && occupied.some(b => box.x < b.x + b.w && box.x + box.w > b.x && box.y < b.y + b.h && box.y + box.h > b.y)) continue;
+        occupied.push(box);
+        ctx.fillStyle = 'rgba(15,23,42,0.88)';
+        ctx.fillRect(box.x, box.y, box.w, box.h);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(text, x, y);
+    }
+    ctx.restore();
+}
+
 export function drawOverlay() {
     const { octx } = viewport;
     if (!octx) return;
@@ -1608,6 +1654,7 @@ export function drawOverlay() {
     const totalVoxels = voxels.length || (GRID_X * GRID_Y * GRID_Z);
     const collapsedCount = voxels.reduce((acc, v) => acc + (v.collapsed ? 1 : 0), 0);
     octx.clearRect(0, 0, w, h);
+    drawTileLabels(octx, w, h);
 
     if (substepMode && currentSubstep) {
         const ev = currentSubstep;
@@ -1872,6 +1919,7 @@ export function updateCamTween(dt) {
 }
 
 export function initViewportScene() {
+    $('show-tile-labels')?.addEventListener('change', () => viewport.requestRender?.());
     viewport.container = $('canvas-container');
     viewport.overlay = $('overlay-canvas');
     viewport.octx = viewport.overlay.getContext('2d');

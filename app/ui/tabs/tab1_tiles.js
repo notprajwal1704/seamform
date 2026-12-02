@@ -177,6 +177,11 @@ export function mountTab1Tiles() {
 
 export function appendTileInstance3D(targetGroup, tileDef, center, scale = 1.0, showSockets = false, isHero = false) {
     if (!tileDef) return;
+    const labelAnchor = new THREE.Object3D();
+    labelAnchor.position.copy(center).add(new THREE.Vector3(0, 0, scale * 0.6));
+    labelAnchor.userData.tileLabel = 'T' + tileDef.id + ' · ' + tileDef.name;
+    targetGroup.add(labelAnchor);
+    if (!tileDef) return;
     ensureTileMaterials();
     const hs = 0.5 * scale;
     const boxEdges = [
@@ -342,7 +347,7 @@ export function renderTileInspector3D() {
     const heroTile = TILES[appState.inspectedTileId] || TILES[0];
 
     if (heroTile) {
-        setTxt('inspected-tile-badge', heroTile.name);
+        setTxt('inspected-tile-badge', `T${heroTile.id} · ${heroTile.name}`);
         if (Array.isArray(heroTile.sockets)) {
             const s = heroTile.sockets;
             setTxt('inspected-sockets-badge', `+X:${s[0]} -X:${s[1]} +Y:${s[2]} -Y:${s[3]} +Z:${s[4]} -Z:${s[5]}`);
@@ -395,7 +400,7 @@ export function renderTileCatalogUI() {
             <span class="flex items-center space-x-1.5 truncate">
                 ${chkBadge}
                 <span class="w-2 h-2 rounded-sm inline-block flex-none" style="background:${t.hex}"></span>
-                <span class="truncate">${t.name}</span>
+                <span class="truncate">T${t.id} · ${t.name}</span>
             </span>
             <span class="text-[8.5px] text-gray-400 ml-1 flex-none">${statStr}</span>
         </button>`;
