@@ -2,6 +2,8 @@
 
 Seamform is a local workbench for importing modules, building planar quad meshes, unrolling fabrication panels, and previewing how a top load transfers across seams.
 
+The workflow is **Tiles → PQ Mesh → Seam Loads → I/O**. Import modules in Tiles, then build and unwrap panels in PQ Mesh.
+
 ## Get a copy
 
 On GitHub, use **Code → Download ZIP**, then extract the ZIP. For a copy you can update with Git, sign in to GitHub and run:

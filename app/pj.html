@@ -45,7 +45,6 @@
     </header>
     <nav class="workbench-tabs workflow-nodes" aria-label="Fabrication workflow">
         <button data-tab="tab-tiles" aria-current="step" class="ui-tab flex-1 py-2 px-0.5 text-center border-b-2 border-pink-500 text-white bg-gray-800/70 transition-colors whitespace-nowrap"><span class="workflow-node-name">Tiles</span><span class="workflow-node-caption">Import modules</span></button>
-        <button data-tab="tab-topo"  class="ui-tab flex-1 py-2 px-0.5 text-center border-b-2 border-transparent text-gray-400 hover:text-gray-200 transition-colors whitespace-nowrap"><span class="workflow-node-name">Topo</span><span class="workflow-node-caption">Build assembly</span></button>
         <button data-tab="tab-pq"       class="ui-tab flex-1 py-2 px-0.5 text-center border-b-2 border-transparent text-gray-400 hover:text-gray-200 transition-colors whitespace-nowrap"><span class="workflow-node-name">PQ Mesh</span><span class="workflow-node-caption">Unwrap panels</span></button>
         <button data-tab="tab-seam-loads" class="ui-tab flex-1 py-2 px-0.5 text-center border-b-2 border-transparent text-gray-400 hover:text-gray-200 transition-colors whitespace-nowrap"><span class="workflow-node-name">Seam Loads</span><span class="workflow-node-caption">Trace transfer</span></button>
         <button data-tab="tab-fdm" data-workbench-hidden      class="ui-tab flex-1 py-2 px-0.5 text-center border-b-2 border-transparent text-gray-400 hover:text-gray-200 transition-colors whitespace-nowrap">5. FDM</button>
@@ -87,7 +86,7 @@
         <div id="sidebar-compact-card" class="hidden p-2.5 space-y-1.5 border-b border-gray-800 bg-gray-900/95">
             <div class="space-y-1.5">
                 <!-- 1-2. TOPOGEN: Algorithm, Grid & Run -->
-                <div class="relative">
+                <div data-workbench-hidden class="relative">
                     <button id="btn-compact-choose-algo" class="cad-btn cyan w-full py-1.5 px-2.5 flex items-center justify-between text-[10px]">
                         <span>2. Topo · Grid</span>
                         <span id="compact-algo-label" class="font-mono text-[9.5px] text-white bg-cyan-950/80 border border-cyan-500/40 rounded px-1.5 py-0.5">Topo · 3×3×4 ▾</span>
@@ -116,7 +115,7 @@
                     </div>
                 </div>
 
-                <div class="flex space-x-1">
+                <div data-workbench-hidden class="flex space-x-1">
                     <button id="btn-compact-run" class="cad-btn flex-1 py-1.5 px-2.5 flex items-center justify-between text-[10px]" title="Run or pause Topo Gen / Growth propagation">
                         <span id="compact-run-text">2. ▶ Run</span>
                         <span id="compact-progress-badge" class="font-mono text-[9px] bg-pink-950/70 border border-white/25 rounded px-1.5 py-0.5">36 / 36</span>
@@ -181,7 +180,7 @@
         <div id="sidebar-collapsible" class="flex flex-col flex-1 min-h-0">
             <div class="sidebar-scroll-body">
                 <div id="tab-tiles"    class="tab-pane p-3 space-y-2.5"></div>
-                <div id="tab-topo"     class="tab-pane hidden p-3 space-y-2.5"></div>
+                <div id="tab-topo" data-workbench-hidden class="tab-pane hidden p-3 space-y-2.5"></div>
                 <div id="tab-pq"       class="tab-pane hidden p-3 space-y-2.5"></div>
                 <div id="tab-seam-loads" class="tab-pane hidden p-3 space-y-2.5"></div>
                 <div id="tab-fdm" data-workbench-hidden      class="tab-pane hidden p-3 space-y-2.5"></div>
