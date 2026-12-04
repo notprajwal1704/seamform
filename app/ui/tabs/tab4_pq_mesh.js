@@ -20,6 +20,7 @@ import {
     TUBE_DEFAULTS,
     UI_LOOP_PALETTE,
     getActiveLoopPalette,
+    downloadBlob,
     $,
     $$,
     setTxt,
@@ -33,7 +34,8 @@ import {
     recomputeModelBox,
     applyColorConfigToScene,
     makeFatLineSegments,
-    makeFatMaterial
+    makeFatMaterial,
+    renderViewportToCanvas
 } from '../display/viewport_scene.js';
 import { applyOutlinerVisibility, refreshOutliner } from '../display/display_hud.js';
 
@@ -68,6 +70,20 @@ export function mountTab4PqMesh() {
     const pane = $('tab-pq');
     if (!pane) return;
     pane.innerHTML = `
+        <div class="bg-gray-900/90 border border-gray-700 rounded p-2 space-y-1.5 mb-2 text-[10px]">
+            <button type="button" id="btn-pq-export-diagram" class="cad-btn cyan w-full py-1.5" title="Download the current PQ Mesh view as a PNG">Export Diagram (.png)</button>
+            <div class="flex flex-wrap items-center justify-between gap-1.5">
+                <select id="pq-diagram-resolution" class="chain-select" aria-label="Diagram resolution">
+                    <option value="1920x1080">1920 × 1080</option>
+                    <option value="2560x1440">2560 × 1440</option>
+                    <option value="3840x2160" selected>3840 × 2160 (4K)</option>
+                    <option value="2048x2048">2048 × 2048 (square)</option>
+                </select>
+                <label class="flex items-center gap-1 cursor-pointer">
+                    <input type="checkbox" id="pq-diagram-transparent"> Transparent background
+                </label>
+            </div>
+        </div>
         <div class="bg-gray-900/90 border border-gray-700 rounded p-2 space-y-1.5 text-[10px] font-mono">
             <div class="flex items-center justify-between gap-2 min-w-0 h-4 font-sans">
                 <span id="pq-panel-title" class="text-[10px] font-semibold uppercase tracking-wider text-pink-400 truncate">PQ Tubular Solidifier</span>
@@ -1726,6 +1742,30 @@ export function initTab4PqMesh() {
     actions.clearPqSeamHoverPreview = clearPqSeamHoverPreview;
     actions.swapPqLongRing = swapLongRingDirectionsFromUI;
     actions.ensurePqTabReady = ensurePqTabReady;
+
+    const diagramButton = $('btn-pq-export-diagram');
+    diagramButton?.addEventListener('click', async () => {
+        if (!appState.lastSolidData) {
+            actions.showToast?.('Build or load a PQ mesh before exporting a diagram.', { tone: 'info' });
+            return;
+        }
+        const [width, height] = $('pq-diagram-resolution').value.split('x').map(Number);
+        const transparent = $('pq-diagram-transparent').checked;
+        diagramButton.disabled = true;
+        try {
+            const canvas = renderViewportToCanvas(null, {
+                width, height, transparent, includeLabels: true, preserveFraming: true
+            });
+            const png = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+            if (!png) throw new Error('The browser could not encode the PNG.');
+            downloadBlob(png, `PQ-Mesh-diagram_${width}x${height}_${Date.now()}.png`);
+            actions.showToast?.(`Downloaded ${width} × ${height} diagram`, { tone: 'success' });
+        } catch (err) {
+            actions.showToast?.(`Diagram export failed. ${err.message}`, { tone: 'error' });
+        } finally {
+            diagramButton.disabled = false;
+        }
+    });
 
     let tubePreviewTimer = null;
     let tubeCommitTimer = null;

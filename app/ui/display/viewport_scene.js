@@ -765,7 +765,7 @@ export function drawStageUIOverlay(ctx, width, height, uiOverlay, fallbackMeta =
     ctx.restore();
 }
 
-export function applySketchyPostPass(ctx, w, h) {
+export function applySketchyPostPass(ctx, w, h, transparent = false) {
     if (!ctx || w <= 2 || h <= 2) return;
     const imgData = ctx.getImageData(0, 0, w, h);
     const src = new Uint8ClampedArray(imgData.data);
@@ -774,6 +774,10 @@ export function applySketchyPostPass(ctx, w, h) {
     const luma = new Float32Array(w * h);
     for (let i = 0, p = 0; i < luma.length; i++, p += 4) {
         luma[i] = 0.299 * src[p] + 0.587 * src[p + 1] + 0.114 * src[p + 2];
+        if (transparent) {
+            const alpha = src[p + 3] / 255;
+            luma[i] = luma[i] * alpha + 252 * (1 - alpha);
+        }
     }
 
     // Architectural paper base + Sobel pen-and-ink edge pass
@@ -782,6 +786,7 @@ export function applySketchyPostPass(ctx, w, h) {
         for (let x = 1; x < w - 1; x++) {
             const idx = row + x;
             const p = idx * 4;
+            if (transparent && src[p + 3] === 0) continue;
             const tl = luma[idx - w - 1], tc = luma[idx - w], tr = luma[idx - w + 1];
             const ml = luma[idx - 1],                         mr = luma[idx + 1];
             const bl = luma[idx + w - 1], bc = luma[idx + w], br = luma[idx + w + 1];
@@ -809,12 +814,13 @@ export function applySketchyPostPass(ctx, w, h) {
             dst[p] = r;
             dst[p + 1] = g;
             dst[p + 2] = b;
-            dst[p + 3] = 255;
+            dst[p + 3] = transparent ? src[p + 3] : 255;
         }
     }
     ctx.putImageData(imgData, 0, 0);
 
     // Subtle secondary sketchy double-stroke offset
+    if (transparent) return;
     ctx.save();
     ctx.globalAlpha = 0.14;
     ctx.globalCompositeOperation = 'multiply';
@@ -822,7 +828,10 @@ export function applySketchyPostPass(ctx, w, h) {
     ctx.restore();
 }
 
-export function renderViewportToCanvas(targetCanvas, { width = 1920, height = 1080, bookmark = null, background = null, uiOverlay = null, styleMode = 'current' } = {}) {
+export function renderViewportToCanvas(targetCanvas, {
+    width = 1920, height = 1080, bookmark = null, background = null, uiOverlay = null,
+    styleMode = 'current', transparent = false, includeLabels = false, preserveFraming = false
+} = {}) {
     if (!viewport.renderer || !viewport.scene || !viewport.camera) {
         throw new Error('Viewport renderer is not initialized');
     }
@@ -835,10 +844,14 @@ export function renderViewportToCanvas(targetCanvas, { width = 1920, height = 10
     const savedBookmarkId = viewport.activeBookmarkId;
     const savedPixelRatio = viewport.renderer.getPixelRatio();
     const savedSize = viewport.renderer.getSize(new THREE.Vector2());
+    const liveAspect = Math.max(0.05, savedSize.x / Math.max(1, savedSize.y));
     const savedBg = viewport.scene.background;
+    const savedClearAlpha = viewport.renderer.getClearAlpha();
     const savedFatRes = viewport.fatMaterials.map(m => (m && m.resolution ? m.resolution.clone() : null));
     const savedArctic = appState.arcticOn;
     const savedSketchy = appState.sketchyOn;
+    let cameraWithTemporaryZoom = null;
+    let savedZoom;
 
     try {
         if (styleMode === 'arctic') {
@@ -853,7 +866,10 @@ export function renderViewportToCanvas(targetCanvas, { width = 1920, height = 10
             resolvedBookmark = typeof bookmark === 'string' ? getBookmarkById(bookmark) : bookmark;
             applyCameraBookmark(resolvedBookmark || bookmark, { animate: false });
         }
-        if (background !== null && background !== undefined) {
+        if (transparent) {
+            viewport.scene.background = null;
+            viewport.renderer.setClearAlpha(0);
+        } else if (background !== null && background !== undefined) {
             viewport.scene.background = background instanceof THREE.Color ? background : new THREE.Color(background);
         }
 
@@ -862,6 +878,11 @@ export function renderViewportToCanvas(targetCanvas, { width = 1920, height = 10
         viewport.renderer.setSize(capW, capH, false);
 
         const activeCam = viewport.camera;
+        if (preserveFraming && capAspect < liveAspect) {
+            cameraWithTemporaryZoom = activeCam;
+            savedZoom = activeCam.zoom;
+            activeCam.zoom *= capAspect / liveAspect;
+        }
         if (activeCam.isOrthographicCamera) {
             updateOrthoFrustum(activeCam, capAspect, viewport.orthoSize);
         } else {
@@ -881,9 +902,17 @@ export function renderViewportToCanvas(targetCanvas, { width = 1920, height = 10
             if (offCanvas.height !== capH) offCanvas.height = capH;
             const ctx = offCanvas.getContext('2d', { willReadFrequently: true });
             if (ctx) {
+                if (transparent) ctx.clearRect(0, 0, capW, capH);
                 ctx.drawImage(viewport.renderer.domElement, 0, 0, capW, capH);
                 if (useSketchyPass) {
-                    applySketchyPostPass(ctx, capW, capH);
+                    applySketchyPostPass(ctx, capW, capH, transparent);
+                }
+                if (includeLabels) {
+                    const labelScale = capH / 1080;
+                    ctx.save();
+                    ctx.scale(labelScale, labelScale);
+                    drawTileLabels(ctx, capW / labelScale, capH / labelScale);
+                    ctx.restore();
                 }
                 if (uiOverlay && typeof uiOverlay === 'object') {
                     const activeBm = resolvedBookmark || (viewport.activeBookmarkId ? getBookmarkById(viewport.activeBookmarkId) : null);
@@ -900,6 +929,8 @@ export function renderViewportToCanvas(targetCanvas, { width = 1920, height = 10
         if (appState.sketchyOn !== savedSketchy) setSketchy(savedSketchy);
         if (appState.arcticOn !== savedArctic) setArctic(savedArctic);
         viewport.scene.background = savedBg;
+        if (transparent) viewport.renderer.setClearAlpha(savedClearAlpha);
+        if (cameraWithTemporaryZoom) cameraWithTemporaryZoom.zoom = savedZoom;
         viewport.renderer.setPixelRatio(savedPixelRatio);
         viewport.renderer.setSize(savedSize.x, savedSize.y, false);
         viewport.fatMaterials.forEach((m, idx) => {
@@ -912,7 +943,6 @@ export function renderViewportToCanvas(targetCanvas, { width = 1920, height = 10
             applyCameraBookmark(savedCamState, { animate: false, fitBounds: false });
             viewport.activeBookmarkId = savedBookmarkId;
         } else {
-            const liveAspect = Math.max(0.05, savedSize.x / Math.max(1, savedSize.y));
             if (viewport.perspCamera) {
                 viewport.perspCamera.aspect = liveAspect;
                 viewport.perspCamera.updateProjectionMatrix();
@@ -1939,7 +1969,7 @@ export function initViewportScene() {
     viewport.projectionMode = 'perspective';
     viewport.camera = viewport.perspCamera;
 
-    viewport.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+    viewport.renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
     viewport.renderer.setSize(w, h);
     viewport.renderer.setPixelRatio(window.devicePixelRatio || 1);
     viewport.container.appendChild(viewport.renderer.domElement);
